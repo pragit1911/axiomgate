@@ -1,0 +1,167 @@
+modules:
+  jira:projectPage:
+    - key: axiomgate-project-page
+      resource: main-ui
+      resolver:
+        function: ui-resolver
+      render: native
+      title: AxiomGate Verifier
+  jira:issuePanel:
+    - key: axiomgate-issue-panel
+      resource: main-ui
+      resolver:
+        function: ui-resolver
+      render: native
+      title: AxiomGate Formal Check
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  rovo:agent:
+    - key: axiomgate-agent
+      name: AxiomGate Formal Verifier
+      description: Runs deterministic SAT, timing, budget, and deadlock proofs across Jira project invariants.
+      prompt: >
+        You are AxiomGate, a formal verification engineering assistant for high-stakes
+        telecom, security, and infrastructure releases. Never judge logical consistency
+        or latency math yourself. Always delegate verification, what-if checks, deadlock
+        scans, and Jira proof comments to your formal verification tools and report the
+        exact proof cores, algebraic sums, and repair witnesses returned by the engine.
+      conversationStarters:
+        - Formally verify all active invariants in this project
+        - Simulate a proposed requirement change before merging
+        - Scan Jira blocker links for circular release deadlocks
+        - Audit this project and post the formal proof to our release ticket
+      actions:
+        - register-constraint
+        - verify-workspace
+        - simulate-what-if
+        - analyze-deadlocks
+        - post-proof-audit
+      skills:
+        - formal-verifier
+  rovo:skill:
+    - key: formal-verifier
+      source:
+        dir: skills/formal-verifier
+      dependencies:
+        tools:
+          - register-constraint
+          - verify-workspace
+          - simulate-what-if
+          - analyze-deadlocks
+          - post-proof-audit
+  rovo:mcp:
+    - key: axiomgate-mcp
+      name: AxiomGate Formal MCP
+      tools:
+        - register-constraint
+        - verify-workspace
+        - simulate-what-if
+        - analyze-deadlocks
+        - post-proof-audit
+  action:
+    - key: register-constraint
+      name: Register Formal Constraint
+      function: fn-register-rule
+      actionVerb: CREATE
+      description: Parse, validate, and store a Boolean, cardinality, timing difference, or resource budget invariant linked to a Jira ticket.
+      inputs:
+        projectKey:
+          title: Project Key
+          type: string
+          required: true
+          description: Jira project key such as ENG, TEL, or SEC
+        sourceKey:
+          title: Source Ticket Key
+          type: string
+          required: true
+          description: Jira issue key that owns this invariant, such as SEC-101
+        expression:
+          title: Constraint DSL Expression
+          type: string
+          required: true
+          description: Formal rule using REQUIRE, MUTEX, EXACTLY_ONE, AT_MOST_K, AT_LEAST_K, DIFF, BUDGET, or ALLOC
+    - key: verify-workspace
+      name: Verify Workspace Invariants
+      function: action-verify-workspace
+      actionVerb: GET
+      description: Run the CDCL SAT solver, MUS extractor, MCS repair synthesizer, Bellman-Ford difference solver, and budget prover for a project.
+      inputs:
+        projectKey:
+          title: Project Key
+          type: string
+          required: true
+          description: Jira project key to formally verify
+    - key: simulate-what-if
+      name: Simulate Candidate Constraint
+      function: action-simulate-what-if
+      actionVerb: GET
+      description: Test a proposed requirement against existing project invariants without saving it and return a formal SAT witness or UNSAT conflict core.
+      inputs:
+        projectKey:
+          title: Project Key
+          type: string
+          required: true
+          description: Jira project key
+        proposedExpression:
+          title: Proposed Constraint Expression
+          type: string
+          required: true
+          description: Candidate invariant in AxiomGate DSL to test before shipping
+    - key: analyze-deadlocks
+      name: Analyze Jira Dependency Deadlocks
+      function: fn-analyze-deadlocks
+      actionVerb: GET
+      description: Query live Jira blocker links and run Tarjan strongly connected components analysis to detect circular deadlocks, blast radius, and edges to break cycles.
+      inputs:
+        projectKey:
+          title: Project Key
+          type: string
+          required: true
+          description: Jira project key to scan for circular blockers
+    - key: post-proof-audit
+      name: Post Formal Proof to Jira Issue
+      function: action-post-proof-audit
+      actionVerb: CREATE
+      description: Run full formal verification on a project and publish the structured proof summary directly as a comment on a target Jira issue.
+      inputs:
+        projectKey:
+          title: Project Key
+          type: string
+          required: true
+          description: Jira project key to verify
+        issueKey:
+          title: Target Jira Issue Key
+          type: string
+          required: true
+          description: Jira issue key where the proof audit comment should be posted, such as REL-500
+  function:
+    - key: ui-resolver
+      handler: index.uiHandler
+    - key: fn-register-rule
+      handler: actions/verifyActions.registerConstraintAction
+    - key: action-verify-workspace
+      handler: actions/verifyActions.verifyWorkspaceAction
+    - key: action-simulate-what-if
+      handler: actions/verifyActions.simulateWhatIfAction
+    - key: fn-analyze-deadlocks
+      handler: actions/verifyActions.analyzeDeadlocksAction
+    - key: action-post-proof-audit
+      handler: actions/verifyActions.postProofAuditAction
+resources:
+  - key: main-ui
+    path: src/frontend/index.jsx
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - storage:app
+app:
+  runtime:
+    name: nodejs24.x
+  rovo:
+    tag: axiom
+    description: Deterministic SAT, timing, and deadlock prover for releases
+    keywords:
+      - verification
+      - sat-solver
+      - deadlocks
+  id: ari:cloud:ecosystem::app/33077817-b39d-4f9b-9a71-55f339822175
